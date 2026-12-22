@@ -67,6 +67,65 @@ class TestUpdateSurvey(ResearcherSessionTest):
         self.assertEqual(survey.settings, '[]')
         self.assertEqual(resp.status_code, 201)
 
+    def test_negative_number_of_random_questions_is_rejected_and_nothing_changes(self):
+        self.set_session_study_relation(ResearcherRole.researcher)
+        old_settings = '{"number_of_random_questions": 2}'
+        survey = self.generate_survey(
+            self.session_study, Survey.TRACKING_SURVEY, settings=old_settings
+        )
+        weekly = self.generate_weekly_schedule(survey, 1, 2, 3)
+        absolute = self.generate_absolute_schedule(date(2020, 1, 15), survey, 15, 16)
+        for bad_value in ("-1", "-100", "-0.5"):
+            resp = self.smart_post(
+                self.session_study.id,
+                survey.id,
+                content='[{"question_id": "abc"}]',
+                settings=f'{{"number_of_random_questions": {bad_value}}}',
+                weekly_timings='[[], [], [36000], [], [], [], []]',
+                absolute_timings='[]',
+                relative_timings='[]',
+            )
+            self.assertEqual(resp.status_code, 400)
+            survey.refresh_from_db()
+            self.assertEqual(survey.settings, old_settings)
+            self.assertEqual(survey.content, '[]')
+            self.assertEqual(list(survey.weekly_schedules.values_list("pk", flat=True)), [weekly.pk])
+            self.assertEqual(
+                list(survey.absolute_schedules.values_list("pk", flat=True)), [absolute.pk]
+            )
+    
+    def test_zero_and_positive_number_of_random_questions_are_accepted(self):
+        self._test_accepted_settings(
+            '{"number_of_random_questions": 0}',
+            '{"number_of_random_questions": 1}',
+            '{"number_of_random_questions": 25}',
+        )
+    
+    def test_settings_without_a_number_of_random_questions_are_accepted(self):
+        self._test_accepted_settings(
+            '{}',
+            '{"number_of_random_questions": null}',
+            '{"audio_survey_type": "compressed", "bit_rate": 64000}',
+            'null',
+        )
+    
+    def _test_accepted_settings(self, *settings_strings: str):
+        self.set_session_study_relation(ResearcherRole.researcher)
+        survey = self.generate_survey(self.session_study, Survey.TRACKING_SURVEY)
+        for settings in settings_strings:
+            resp = self.smart_post(
+                self.session_study.id,
+                survey.id,
+                content='[]',
+                settings=settings,
+                weekly_timings='[]',
+                absolute_timings='[]',
+                relative_timings='[]',
+            )
+            self.assertEqual(resp.status_code, 201)
+            survey.refresh_from_db()
+            self.assertEqual(survey.settings, settings)
+
 
 # FIXME: add interventions and survey schedules
 class TestRenderEditSurvey(ResearcherSessionTest):
