@@ -84,6 +84,11 @@ def update_survey(request: ResearcherRequest, study_id: int, survey_id: int):
     content, weekly_timings, absolute_timings, relative_timings, and settings in the request body """
     survey = get_object_or_404(Survey, pk=survey_id)
     
+    # Check this before configuring any schedules, returning a 400 does not roll back the transaction.
+    if has_negative_number_of_random_questions(request.POST.get('settings')):
+        errors = {"number_of_random_questions": ["cannot be negative"]}
+        return HttpResponse(json.dumps(errors), status=400)
+    
     # BUG: There is an unknown situation where the frontend sends a string requiring an extra
     # deserialization operation, causing 'content' to be a string containing a json string
     # containing a json list, instead of just a string containing a json list.
@@ -118,6 +123,19 @@ def update_survey(request: ResearcherRequest, study_id: int, survey_id: int):
     settings = request.POST.get('settings')
     survey.update(content=content, settings=settings)
     return HttpResponse(status=201)
+
+
+def has_negative_number_of_random_questions(settings_json: str) -> bool:
+    """ True if the survey settings are a json object with a negative number of random questions.
+    Missing, null, or otherwise unexpected settings return False. """
+    try:
+        settings = json.loads(settings_json)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(settings, dict):
+        return False
+    number = settings.get('number_of_random_questions')
+    return isinstance(number, (int, float)) and number < 0
 
 
 def recursive_survey_content_json_decode(json_entity: str):

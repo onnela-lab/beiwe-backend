@@ -85,8 +85,25 @@ function get_survey_settings() {
     }
 }
 
+// The number of random questions input only exists while "Randomize" is checked, and angular leaves
+// the model undefined when the input is invalid, so check both the input and the model.
+function invalidNumberOfRandomQuestions() {
+    if (!trackingSurvey) {
+        return false;
+    }
+    var input = document.getElementById('number_of_random_questions');
+    if (input && !input.checkValidity()) {
+        return true;
+    }
+    return scope.surveyBuilder.numberOfRandomQuestions < 0;
+}
+
 // This is the save and deploy function, unclear why it is called "end" - end of editing, I suppose?
 function end(domainName) {
+    if (invalidNumberOfRandomQuestions()) {
+        alert("Survey not saved: the number of random questions must be a whole number, 0 or greater. (Check 'Randomize' if you do not see that field.)");
+        return;
+    }
     var content = '';
     if (trackingSurvey) {
         content = scope.surveyBuilder.questions;
