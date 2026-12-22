@@ -6,6 +6,9 @@ Jinja2
 orjson
 backports.zstd
 
+# looks like we have to do a version update for sentry-sdk.
+sentry-sdk<3
+
 # django-extensions for some really nice management commands and terminal helpers.
 django-extensions
 
